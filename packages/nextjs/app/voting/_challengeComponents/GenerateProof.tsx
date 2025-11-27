@@ -2,12 +2,12 @@
 
 import { useState } from "react";
 //// Checkpoint 8 //////
-// import { UltraHonkBackend } from "@aztec/bb.js";
+import { UltraHonkBackend } from "@aztec/bb.js";
 // // @ts-ignore
-// import { Noir } from "@noir-lang/noir_js";
-// import { LeanIMT } from "@zk-kit/lean-imt";
-// import { encodeAbiParameters, toHex } from "viem";
-// import { poseidon1, poseidon2 } from "poseidon-lite";
+import { Noir } from "@noir-lang/noir_js";
+import { LeanIMT } from "@zk-kit/lean-imt";
+import { poseidon1, poseidon2 } from "poseidon-lite";
+import { encodeAbiParameters, toHex } from "viem";
 import { useAccount } from "wagmi";
 import { useDeployedContractInfo, useScaffoldReadContract } from "~~/hooks/scaffold-eth";
 import { useChallengeState } from "~~/services/store/challengeStore";
@@ -24,13 +24,78 @@ const generateProof = async (
   _leaves: any[],
   _circuitData: any,
 ) => {
-  //// Checkpoint 8 //////
+  /// Checkpoint 8 //////
+  // 1. Tính toán nullifierHash (để chống double-voting)
+  const nullifierHash = poseidon1([BigInt(_nullifier)]);
+
+  // 2. Tái tạo cây Merkle dưới Client (Frontend)
+  const calculatedTree = new LeanIMT((a: bigint, b: bigint) => poseidon2([a, b]));
+
+  // Lấy danh sách các lá (commitment) từ sự kiện trên chuỗi
+  const leaves = _leaves.map(event => {
+    return event?.args.value;
+  });
+  // Đảo ngược vì sự kiện lấy về từ mới nhất -> cũ nhất, nhưng cây cần chèn từ cũ -> mới
+  const leavesReversed = leaves.reverse();
+
+  // Chèn vào cây
+  calculatedTree.insertMany(leavesReversed as bigint[]);
+
+  // 3. Tạo Merkle Proof (đường dẫn siblings) cho lá của mình
+  const calculatedProof = calculatedTree.generateProof(_index);
+  const sibs = calculatedProof.siblings.map(sib => {
+    return sib.toString();
+  });
+
+  // Đảm bảo mảng siblings đủ độ dài 16 (padding số 0 nếu thiếu)
+  const lengthDiff = 16 - sibs.length;
+  for (let i = 0; i < lengthDiff; i++) {
+    sibs.push("0");
+  }
+
+  // 4. Chuẩn bị Input cho mạch Noir
+  const input = {
+    nullifier_hash: nullifierHash.toString(),
+    nullifier: BigInt(_nullifier).toString(),
+    secret: BigInt(_secret).toString(),
+    root: _root.toString(),
+    vote: _vote,
+    depth: _depth.toString(),
+    index: _index.toString(),
+    siblings: sibs,
+  };
+
   try {
-    void [_root, _vote, _depth, _nullifier, _secret, _index, _leaves, _circuitData];
-    return {
-      proof: new Uint8Array([0]),
-      publicInputs: [0n],
-    };
+    // 5. Tạo Witness (Bằng chứng trung gian)
+    const noir = new Noir(_circuitData);
+    const { witness } = await noir.execute(input);
+    console.log("witness created", witness);
+
+    // 6. Tạo Proof thật (sử dụng UltraHonk Backend)
+    const honk = new UltraHonkBackend(_circuitData.bytecode, { threads: 1 });
+
+    // Tắt log tạm thời để đỡ rối
+    const originalLog = console.log;
+    console.log = () => {};
+
+    const { proof, publicInputs } = await honk.generateProof(witness, {
+      keccak: true, // Quan trọng: dùng keccak để khớp với Ethereum
+    });
+
+    console.log = originalLog; // Bật lại log
+    console.log("proof generated", proof);
+
+    // 7. Mã hóa dữ liệu để gửi lên Contract (Solidity)
+    const proofHex = toHex(proof);
+    const inputsHex = publicInputs.map(x =>
+      typeof x === "string" ? (x as `0x${string}`) : toHex(x as Uint8Array, { size: 32 }),
+    );
+
+    // Encode theo chuẩn ABI
+    const result = encodeAbiParameters([{ type: "bytes" }, { type: "bytes32[]" }], [proofHex, inputsHex]);
+    console.log("encoded result", result);
+
+    return { proof, publicInputs };
   } catch (error) {
     console.log(error);
     throw error;

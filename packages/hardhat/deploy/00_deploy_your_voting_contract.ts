@@ -1,71 +1,49 @@
 import { HardhatRuntimeEnvironment } from "hardhat/types";
 import { DeployFunction } from "hardhat-deploy/types";
 
-/**
- * Deploys a contract named "YourContract" using the deployer account and
- * constructor arguments set to the deployer address
- *
- * @param hre HardhatRuntimeEnvironment object.
- */
 const deployYourVotingContract: DeployFunction = async function (hre: HardhatRuntimeEnvironment) {
-  /*
-    On localhost, the deployer account is the one that comes with Hardhat, which is already funded.
-
-    When deploying to live networks (e.g `yarn deploy --network sepolia`), the deployer account
-    should have sufficient balance to pay for the gas fees for contract creation.
-
-    You can generate a random account with `yarn generate` or `yarn account:import` to import your
-    existing PK which will fill DEPLOYER_PRIVATE_KEY_ENCRYPTED in the .env file (then used on hardhat.config.ts)
-    You can run the `yarn account` command to check your balance in every network.
-  */
   const { deployer } = await hre.getNamedAccounts();
   const { deploy } = hre.deployments;
 
-  const ownerAddress = "0x0000000000000000000000000000000000000001";
-
-  /// checkpoint 6 //////
-  const verifierAddress = "0x0000000000000000000000000000000000000002"; // placeholder
-  // const verifier = await deploy("HonkVerifier", {
-  //   from: deployer,
-  //   log: true,
-  //   autoMine: true,
-  // });
-
-  /// checkpoint 2 //////
-  const leanIMTAddress = "0x0000000000000000000000000000000000000003"; // placeholder
-  // const poseidon3 = await deploy("PoseidonT3", {
-  //   from: deployer,
-  //   log: true,
-  //   autoMine: true,
-  // });
-
-  // const leanIMT = await deploy("LeanIMT", {
-  //   from: deployer,
-  //   log: true,
-  //   autoMine: true,
-  //   libraries: {
-  //     PoseidonT3: poseidon3.address,
-  //   },
-  // });
-
-  await deploy("Voting", {
+  // 1. Deploy Verifier (Tên contract trong file Verifier.sol là UltraVerifier)
+  const verifier = await deploy("UltraVerifier", {
     from: deployer,
-    // Contract constructor arguments
-    /// checkpoint 6 //////
-    args: [ownerAddress, verifierAddress, "Should we build zk apps?"],
     log: true,
-    // autoMine: can be passed to the deploy function to make the deployment process faster on local networks by
-    // automatically mining the contract deployment transaction. There is no effect on live networks.
+    autoMine: true,
+  });
+
+  // 2. Deploy Poseidon
+  const poseidon3 = await deploy("PoseidonT3", {
+    from: deployer,
+    log: true,
+    autoMine: true,
+  });
+
+  // 3. Deploy LeanIMT (liên kết với Poseidon)
+  const leanIMT = await deploy("LeanIMT", {
+    from: deployer,
+    log: true,
     autoMine: true,
     libraries: {
-      /// checkpoint 2 //////
-      LeanIMT: leanIMTAddress,
+      PoseidonT3: poseidon3.address,
+    },
+  });
+
+  // Địa chỉ ví Owner (bạn có thể thay bằng ví của bạn nếu muốn)
+  const ownerAddress = "0x3309Fa6b459F79d4Bf11D85C08148393B738b023";
+
+  // 4. Deploy Voting Contract
+  await deploy("Voting", {
+    from: deployer,
+    // Truyền địa chỉ Verifier vừa deploy vào constructor
+    args: [ownerAddress, verifier.address, "Should we build zk apps?"],
+    log: true,
+    autoMine: true,
+    libraries: {
+      LeanIMT: leanIMT.address,
     },
   });
 };
 
 export default deployYourVotingContract;
-
-// Tags are useful if you have multiple deploy files and only want to run one of them.
-// e.g. yarn deploy --tags YourContract
 deployYourVotingContract.tags = ["YourVotingContract"];

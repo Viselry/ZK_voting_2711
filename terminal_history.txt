@@ -1,0 +1,27 @@
+    1  sudo apt update && sudo apt install curl git unzip -y
+    2  curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.39.7/install.sh | bash
+    3  export NVM_DIR="$HOME/.nvm"
+    4  [ -s "$NVM_DIR/nvm.sh" ] && \. "$NVM_DIR/nvm.sh"
+    5  nvm install 20
+    6  npm install -g yarn
+    7  curl -L https://raw.githubusercontent.com/noir-lang/noirup/refs/heads/main/install | bash
+    8  noirup -v 1.0.0-beta.3
+    9  source ~/.bashrc
+   10  noirup -v 1.0.0-beta.3
+   11  curl -L https://raw.githubusercontent.com/AztecProtocol/aztec-packages/refs/heads/next/barretenberg/bbup/install | bash
+   12  bbup -v 0.82.2
+   13  yarn test --grep "Checkpoint2"
+   14  cd packages/circuits/src  
+   15  nargo check
+   16  cd ..
+   17  nargo compile
+   18  bb write_vk --oracle_hash keccak -b ./target/circuits.json -o ./target/
+   19  nargo compile
+   20  bb write_vk --oracle_hash keccak -b ./target/circuits.json -o ./target/
+   21  bb write_solidity_verifier -k ./target/vk -o ./target/Verifier.sol
+   22  cp packages/circuits/target/Verifier.sol packages/hardhat/contracts/Verifier.sol
+   23  cd ~/challenge-zk-voting
+   24  cp packages/circuits/target/Verifier.sol packages/hardhat/contracts/Verifier.sol
+   25  yarn test --grep "Checkpoint6"
+   26  cp packages/circuits/target/circuits.json packages/nextjs/public/circuits.json
+   27  history > terminal_history.txt
